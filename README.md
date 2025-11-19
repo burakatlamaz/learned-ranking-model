@@ -26,6 +26,15 @@ pip install -r requirements.txt
 export PYTHONPATH=${PYTHONPATH}:./
 ```
 
+Alternatively, you can use [uv](https://docs.astral.sh/uv/getting-started/installation/) to manage Python versions:
+
+```bash
+uv venv --python 3.13
+source .venv/bin/activate
+uv pip install -r requirements.txt
+export PYTHONPATH=${PYTHONPATH}:./
+```
+
 To run the experiments, execute:
 
 ```bash
