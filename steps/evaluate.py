@@ -42,8 +42,10 @@ if __name__ == '__main__':
         # extract response text
         try:
             response_text = response["choices"][0]["message"]["content"]
-        except (KeyError, IndexError) as e:
-            logger.error("count failed request as incorrect")
+            if not response_text or response_text.strip() == "":
+                raise ValueError("Empty response content")
+        except (KeyError, IndexError, ValueError) as e:
+            logger.error(f"count failed request as incorrect: {e}")
             errors["request_failed"] += 1
             # consider all columns that have a ground truth as predicted incorrectly
             for column_type in column_types:
@@ -52,6 +54,7 @@ if __name__ == '__main__':
             continue
 
         # parse response text
+        ground_truth = column_types
         try:
             if response_text.startswith("```json"):
                 response_text = response_text[len("```json"):]
@@ -66,23 +69,23 @@ if __name__ == '__main__':
             errors["parsing_failed"] += 1
 
             # consider all columns that have a ground truth as predicted incorrectly
-            for column_type in column_types:
+            for column_type in ground_truth:
                 if column_type is not None:
                     count_acc["incorrect"] += 1
             continue
 
-        if len(column_types) != len(column_types):
+        if len(column_types) != len(ground_truth):
             # logger.error(f"incorrect number of columns (true: {len(column_types)}, pred: {len(column_types)})")
             errors["incorrect_num_columns"] += 1
 
             # insert dummy column types or trim
-            if len(column_types) > len(column_types):
-                column_types += ["not-predicted"] * (len(column_types) - len(column_types))
+            if len(column_types) < len(ground_truth):
+                column_types += ["not-predicted"] * (len(ground_truth) - len(column_types))
             else:
-                prediction = column_types[:len(column_types)]
+                column_types = column_types[:len(ground_truth)]
 
         # compare predicted with true column types
-        for true_type, pred_type in zip(column_types, column_types):
+        for true_type, pred_type in zip(ground_truth, column_types):
             if true_type is not None:
                 if true_type == pred_type:
                     count_acc["correct"] += 1
