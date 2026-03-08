@@ -17,7 +17,7 @@ from steps.helpers import get_requests_dir, get_responses_dir
 
 logger = logging.getLogger(__name__)
 
-USER = "example-dqUkgykcqkNf2Q4Tgb5agTOXBQymqJXE"  # TODO: replace with your secret key
+USER = os.environ.get("AIDM_PROXY_USER")
 URL = os.environ.get("AIDM_PROXY_URL", "http://localhost:8080")
 CACHE_PATH = pathlib.Path(os.path.dirname(__file__)).joinpath("../data/openai_cache").resolve()
 
