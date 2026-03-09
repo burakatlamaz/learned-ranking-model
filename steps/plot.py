@@ -21,21 +21,28 @@ if __name__ == '__main__':
     # accuracy for different numbers of rows
     ####################################################################################################################
 
-    results_dir_3_rows = get_results_dir("3_rows")
-    results_dir_10_rows = get_results_dir("10_rows")
+    results_dir_with_context = get_results_dir("nameguess_with_context")
+    results_dir_no_context = get_results_dir("nameguess_no_context")
 
-    with open(results_dir_3_rows / "accuracy.json", "r", encoding="utf-8") as file:
-        accuracy_3_rows = json.load(file)
+    with open(results_dir_with_context / "accuracy.json", "r", encoding="utf-8") as file:
+        results_with_context = json.load(file)
 
-    with open(results_dir_10_rows / "accuracy.json", "r", encoding="utf-8") as file:
-        accuracy_10_rows = json.load(file)
+    with open(results_dir_no_context / "accuracy.json", "r", encoding="utf-8") as file:
+        results_no_context = json.load(file)
+
+    em_scores = [results_no_context["exact_match"], results_with_context["exact_match"]]
+    f1_scores = [results_no_context["f1"], results_with_context["f1"]]
 
     x = [0, 1]
-    y = [accuracy_3_rows, accuracy_10_rows]
+    width = 0.35
     plt.style.use("seaborn-v0_8-whitegrid")
-    plt.rcParams["figure.figsize"] = (4, 2)
-    plt.bar(x, y, color="#E9503E")
-    plt.xticks((0, 1), labels=("3 rows", "10 rows"))
+    plt.rcParams["figure.figsize"] = (5, 3)
+    plt.bar([i - width / 2 for i in x], em_scores, width, color="#E9503E", label="Exact Match")
+    plt.bar([i + width / 2 for i in x], f1_scores, width, color="#4C72B0", label="F1")
+    plt.xticks((0, 1), labels=("q only", "t' + q"))
     plt.ylim((0, 1))
-    plt.ylabel("accuracy")
-    plt.savefig(get_data_dir() / "accuracy_for_num_rows.pdf", bbox_inches="tight")
+    plt.ylabel("score")
+    plt.ylabel("Exact match")
+    plt.legend(loc="upper left", bbox_to_anchor=(1, 1))
+    plt.tight_layout()
+    plt.savefig(get_data_dir() / "nameguess_context_comparison.pdf", bbox_inches="tight")

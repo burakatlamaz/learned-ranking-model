@@ -7,6 +7,7 @@ from json import JSONDecodeError
 import tqdm
 
 from steps.helpers import get_responses_dir, get_results_dir, get_instances_dir
+from steps.metric import normalize_answer, f1_score
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ if __name__ == '__main__':
 
     errors = collections.Counter()
     count_acc = collections.Counter()
+    count_f1 = []
 
     response_paths = list(sorted(responses_dir.glob("*.json")))
     for response_path in tqdm.tqdm(response_paths, desc=f"{args.exp_name} - evaluate"):
@@ -36,8 +38,8 @@ if __name__ == '__main__':
             response = json.load(file)
 
         instance_dir = instances_dir / response_path.name[:-5]
-        with open(instance_dir / "column_types.json", "r", encoding="utf-8") as file:
-            column_types = json.load(file)
+        with open(instance_dir / "instance.json", "r", encoding="utf-8") as file:
+            instance = json.load(file)
 
         # extract response text
         try:
@@ -48,12 +50,12 @@ if __name__ == '__main__':
             logger.error(f"count failed request as incorrect: {e}")
             errors["request_failed"] += 1
             # consider all columns that have a ground truth as predicted incorrectly
-            for column_type in column_types:
-                if column_type is not None:
-                    count_acc["incorrect"] += 1
+            count_acc["incorrect"] += len(instance["gt_label"])
             continue
 
-        # parse response text
+        ground_truth = instance["gt_label"]
+        column_types = [p.strip() for p in response_text.split("|")]
+        """# parse response text
         ground_truth = column_types
         try:
             if response_text.startswith("```json"):
@@ -72,7 +74,7 @@ if __name__ == '__main__':
             for column_type in ground_truth:
                 if column_type is not None:
                     count_acc["incorrect"] += 1
-            continue
+            continue"""
 
         if len(column_types) != len(ground_truth):
             # logger.error(f"incorrect number of columns (true: {len(column_types)}, pred: {len(column_types)})")
@@ -87,15 +89,19 @@ if __name__ == '__main__':
         # compare predicted with true column types
         for true_type, pred_type in zip(ground_truth, column_types):
             if true_type is not None:
-                if true_type == pred_type:
+                if normalize_answer(pred_type) == normalize_answer(true_type):
                     count_acc["correct"] += 1
                 else:
                     count_acc["incorrect"] += 1
+                count_f1.append(f1_score(normalize_answer(pred_type), normalize_answer(true_type)))
 
     # aggregate scores
     with open(results_dir / "errors.json", "w", encoding="utf-8") as file:
         json.dump(dict(errors), file)
 
-    accuracy = count_acc["correct"] / count_acc.total()
+    exact_match = count_acc["correct"] / count_acc.total()
+    f1 = sum(count_f1) / len(count_f1) if count_f1 else 0.0
     with open(results_dir / "accuracy.json", "w", encoding="utf-8") as file:
-        json.dump(accuracy, file)
+        json.dump({"exact_match": exact_match, "f1": f1}, file)
+    logger.info(f"Exact Match: {exact_match:.4f}")
+    logger.info(f"F1 Score: {f1:.4f}")

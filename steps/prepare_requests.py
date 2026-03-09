@@ -9,6 +9,11 @@ from steps.helpers import get_instances_dir, get_requests_dir
 
 logger = logging.getLogger(__name__)
 
+# Got from Paper -> Methods -> Prediction
+FEW_SHOT_TABLE = "column names : c_name, pCd, dt\nrow 1 : John Smith, P001, 2021-01-01\n"
+FEW_SHOT_QUERY = "As abbreviations of column names from a table, c_name | pCd | dt stand for"
+FEW_SHOT_ANSWER = "Customer Name | Product Code | Date"
+
 if __name__ == '__main__':
     logging.basicConfig(format="[%(asctime)s][%(levelname)s] %(message)s", level=logging.INFO)
 
@@ -32,43 +37,38 @@ if __name__ == '__main__':
         type=str,
         help="reasoning effort (minimal, low, medium, high)"
     )
+    parser.add_argument(
+        "--no_context",
+        action="store_true",
+        help="exclude table context (query only, no table_prompt)"
+    )
     args = parser.parse_args()
 
     instances_dir = get_instances_dir(args.exp_name)
     requests_dir = get_requests_dir(args.exp_name, clear=True)
 
-    with open(instances_dir / "all_column_types.json", "r", encoding="utf-8") as file:
-        all_column_types = json.load(file)
-
     instance_paths = list(sorted(instances_dir.glob("*/")))
     for instance_path in tqdm.tqdm(instance_paths, desc=f"{args.exp_name} - prepare requests"):
-        df = pd.read_csv(instance_path / "table.csv")
+        with open(instance_path / "instance.json", "r", encoding="utf-8") as f:
+            instance = json.load(f)
 
         request = {
             "messages": [
                 {
                     "role": "system",
-                    "content": "You are a data scientist who analyzes tables to assign semantic column types."
+                    "content": "You are a data scientist who analyzes tables to assign semantic column types. Respond ONLY with the expanded names separated by | character, nothing else. Do not add explanations."
                 },
                 {
                     "role": "user",
-                    "content": f"Predict the column types of the following tables. Answer with a JSON list of column types!\n"
-                               f"Column types are: {all_column_types}"
-                },
-                {
-                    "role": "user",
-                    "content": "col0,col1,col2,col3,col4\n"
-                               "ec34a45a-8fd1-11eb-924d-9cd76263cbd0,genus,Zanonia,,\n"
-                               "5f0fcc80-8fcc-11eb-924d-9cd76263cbd0,species,angulata,Zanonia,\n"
-                               "cfd441e4-8fcc-11eb-924d-9cd76263cbd0,species,bibracteata,Zanonia,"
+                    "content": FEW_SHOT_TABLE + "\n" + FEW_SHOT_QUERY
                 },
                 {
                     "role": "assistant",
-                    "content": "[\"id\", \"rank\", \"name\", \"genus\", \"species\"]"
+                    "content": FEW_SHOT_ANSWER
                 },
                 {
                     "role": "user",
-                    "content": f"{df.to_csv(index=False)}"
+                    "content": instance["query"] if args.no_context else instance["table_prompt"] + "\n" + instance["query"]
                 }
             ],
             "model": "gpt-5-mini-2025-08-07",

@@ -6,7 +6,7 @@ import random
 import pandas as pd
 import tqdm
 
-from steps.helpers import get_download_dir, get_instances_dir
+from steps.helpers import get_download_dir, get_instances_dir, get_data_dir
 
 logger = logging.getLogger(__name__)
 
@@ -19,21 +19,21 @@ if __name__ == '__main__':
     )
     parser.add_argument("exp_name", help="name of the experiment")
     parser.add_argument("-n", "--num_instances", type=int, help="number of instances to sample")
-    parser.add_argument("-r", "--trim_rows", type=int, help="trim the number of rows")
+    parser.add_argument("-c", "--cities", nargs="+", default=["chicago", "la", "sf"], help="city datasets to include")
     args = parser.parse_args()
 
-    download_dir = get_download_dir()
+    nameguess_dir = get_data_dir() / "nameguess"
     instances_dir = get_instances_dir(args.exp_name, clear=True)
 
-    # load column types
-    ground_truth = pd.read_csv(download_dir / "dbpedia_gt.csv", index_col=0)
-    labels = pd.read_csv(download_dir / "dbpedia_labels.csv", index_col=0)
-    all_column_types = list(sorted(set(labels["annotation_label"].to_list())))
-    with open(instances_dir / "all_column_types.json", "w", encoding="utf-8") as file:
-        json.dump(all_column_types, file)
+    # Load entries from selected cities
+    table_paths = []
+    for city in args.cities:
+        with open(nameguess_dir / f"eval_{city}.json", "r", encoding="utf-8") as f:
+            entries = json.load(f)
+        table_paths.extend(entries)
+        logger.info(f"Loaded {len(entries)} entries from {city}")
 
     # load tables
-    table_paths = list(sorted(download_dir.joinpath("tables").glob("*.csv")))
     if args.num_instances is not None:
         table_paths = random.Random(5693823).sample(table_paths, k=args.num_instances)
 
@@ -42,20 +42,7 @@ if __name__ == '__main__':
         instance_dir = instances_dir / f"{ix}"
         instance_dir.mkdir()
 
-        df = pd.read_csv(table_path, index_col=0)
-        if args.trim_rows is not None:
-            df = df.head(args.trim_rows)
-        df.to_csv(instance_dir / "table.csv", index=False)
+        with open(instance_dir / "instance.json", "w", encoding="utf-8") as f:
+            json.dump(table_path, f, ensure_ascii=False)
 
-        # get column type for each column
-        column_types = []
-        for col_ix, column in enumerate(df.columns.to_list()):
-            ground_truth_rows = ground_truth.loc[(ground_truth["table_id"] == f"{table_path.name[:-4]}_dbpedia") & (
-                    ground_truth["target_column"] == col_ix)]
-            if len(ground_truth_rows) == 0:
-                column_types.append(None)  # column type is not specified
-            else:
-                column_types.append(ground_truth_rows.iloc[0]["annotation_label"])
-
-        with open(instance_dir / "column_types.json", "w", encoding="utf-8") as file:
-            json.dump(column_types, file)
+    logger.info(f"Created {len(table_paths)} instances in {instances_dir}")
