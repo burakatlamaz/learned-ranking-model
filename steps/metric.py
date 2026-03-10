@@ -1,11 +1,16 @@
 import re
 import string
 from collections import Counter
+import spacy
 
 """This file is obtained from nameguess/src/metric.py"""
 """https://github.com/amazon-science/nameguess/blob/main/src/metric.py"""
 """I only removed self parameter etc"""
 
+_spacy_nlp = spacy.load("en_core_web_sm")
+
+def convert2base(text: str) -> str:
+    return " ".join([t.lemma_ for t in _spacy_nlp(text)])
 
 def normalize_answer(s):
     """Lower text and remove punctuation, articles and extra whitespace."""
@@ -29,8 +34,9 @@ def normalize_answer(s):
     def lower(text):
         return text.lower()
 
+    res = []
     if "_" in s or "-" in s:
-        return white_space_fix(
+        new_ans1 = white_space_fix(
             remove_articles(
                 remove_punc(
                     replace_hyphen_with_space(
@@ -39,8 +45,14 @@ def normalize_answer(s):
                 )
             )
         )
+        res.append(new_ans1)
 
-    return white_space_fix(remove_articles(remove_punc(lower(s))))
+    new_answer = white_space_fix(remove_articles(remove_punc(lower(s))))
+    res.append(new_answer)
+    lemmatized = convert2base(new_answer)
+    if lemmatized not in res:
+        res.append(lemmatized)
+    return res
 
 def _token_overlap(prediction, ground_truth):
     prediction_tokens = prediction.split()
