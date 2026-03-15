@@ -5,7 +5,7 @@ import logging
 import pandas as pd
 import tqdm
 
-from steps.helpers import get_instances_dir, get_requests_dir
+from steps.helpers import get_instances_dir, get_requests_dir, get_responses_dir
 
 logger = logging.getLogger(__name__)
 
@@ -42,25 +42,66 @@ if __name__ == '__main__':
         action="store_true",
         help="exclude table context (query only, no table_prompt)"
     )
+    parser.add_argument(
+        "--pattern_exp",
+        type=str,
+        default=None,
+        help="experiment name where Round 1 candidate responses are stored"
+    )
     args = parser.parse_args()
 
     instances_dir = get_instances_dir(args.exp_name)
     requests_dir = get_requests_dir(args.exp_name, clear=True)
+
+    pattern_responses_dir = None
+    if args.pattern_exp is not None:
+        pattern_responses_dir = get_responses_dir(args.pattern_exp)
+        logger.info(f"Using pattern responses from: {pattern_responses_dir}")
 
     instance_paths = list(sorted(instances_dir.glob("*/")))
     for instance_path in tqdm.tqdm(instance_paths, desc=f"{args.exp_name} - prepare requests"):
         with open(instance_path / "instance.json", "r", encoding="utf-8") as f:
             instance = json.load(f)
 
+        pattern_info = ""
+        if pattern_responses_dir is not None:
+            pattern_path = pattern_responses_dir / f"{instance_path.name}.json"
+            if pattern_path.exists():
+                with open(pattern_path, "r", encoding="utf-8") as f:
+                    pattern_response = json.load(f)
+                try:
+                    detected_pattern = pattern_response["choices"][0]["message"]["content"].strip()
+                    if detected_pattern:
+                        pattern_info = "Candidate options:\n" + detected_pattern
+                except (KeyError, IndexError):
+                    pass
+
+        user_content = instance["query"] if args.no_context else instance["table_prompt"] + "\n" + instance["query"]
+        if pattern_info:
+            user_content += "\n\n" + pattern_info
+
+        if args.pattern_exp is None:
+            system_content = "Expand the column names. Return the answers separated by |."
+        else:
+            system_content = (
+                "Expand the abbreviated column names to their full names. "
+                "Candidate options may help, but you may ignore them if they look wrong. "
+                "Return only the full names separated by |."
+                if args.no_context else
+                "Expand the abbreviated column names to their full names using the table rows as the main evidence. "
+                "Candidate options may help, but you may ignore them if they do not match the table. "
+                "Return only the full names separated by |."
+            )
+
         request = {
             "messages": [
                 {
                     "role": "system",
-                    "content": "You are a data scientist who analyzes tables to assign semantic column types. Respond ONLY with the expanded names separated by | character, nothing else. Do not add explanations."
+                    "content": system_content
                 },
                 {
                     "role": "user",
-                    "content": FEW_SHOT_TABLE + "\n" + FEW_SHOT_QUERY
+                    "content": FEW_SHOT_QUERY
                 },
                 {
                     "role": "assistant",
@@ -68,7 +109,7 @@ if __name__ == '__main__':
                 },
                 {
                     "role": "user",
-                    "content": instance["query"] if args.no_context else instance["table_prompt"] + "\n" + instance["query"]
+                    "content": user_content
                 }
             ],
             "model": "gpt-5-mini-2025-08-07",

@@ -11,6 +11,46 @@ from steps.metric import normalize_answer, f1_score
 
 logger = logging.getLogger(__name__)
 
+DIFFICULTY_NAMES = {
+    0: "easy",
+    1: "medium",
+    2: "hard",
+    3: "extra_hard",
+}
+
+
+def init_bucket():
+    return {"correct": 0, "incorrect": 0, "f1": []}
+
+
+def update_bucket(bucket, is_correct, f1_value=None):
+    if is_correct:
+        bucket["correct"] += 1
+    else:
+        bucket["incorrect"] += 1
+    if f1_value is not None:
+        bucket["f1"].append(f1_value)
+
+
+def finalize_bucket(bucket):
+    total = bucket["correct"] + bucket["incorrect"]
+    return {
+        "exact_match": bucket["correct"] / total if total else 0.0,
+        "f1": sum(bucket["f1"]) / len(bucket["f1"]) if bucket["f1"] else 0.0,
+        "count": total,
+    }
+
+
+def dataset_name_from_partition(table_partition: str) -> str:
+    table_partition = table_partition.lower()
+    if table_partition.startswith("sf"):
+        return "sf"
+    if table_partition.startswith("chicago"):
+        return "chicago"
+    if table_partition.startswith("la"):
+        return "la"
+    return table_partition
+
 if __name__ == '__main__':
     logging.basicConfig(format="[%(asctime)s][%(levelname)s] %(message)s", level=logging.INFO)
 
@@ -32,6 +72,19 @@ if __name__ == '__main__':
     count_acc = collections.Counter()
     count_f1 = []
 
+    dataset_buckets = {
+        "sf": init_bucket(),
+        "chicago": init_bucket(),
+        "la": init_bucket(),
+    }
+
+    difficulty_buckets = {
+        "easy": init_bucket(),
+        "medium": init_bucket(),
+        "hard": init_bucket(),
+        "extra_hard": init_bucket(),
+    }
+
     response_paths = list(sorted(responses_dir.glob("*.json")))
     for response_path in tqdm.tqdm(response_paths, desc=f"{args.exp_name} - evaluate"):
         with open(response_path, "r", encoding="utf-8") as file:
@@ -46,12 +99,17 @@ if __name__ == '__main__':
             response_text = response["choices"][0]["message"]["content"]
             if not response_text or response_text.strip() == "":
                 raise ValueError("Empty response content")
-        except (KeyError, IndexError, ValueError) as e:
+        except (TypeError, KeyError, IndexError, ValueError) as e:
             logger.error(f"count failed request as incorrect: {e}")
             errors["request_failed"] += 1
             # consider all columns that have a ground truth as predicted incorrectly
-            count_acc["incorrect"] += len(instance["gt_label"])
-            continue
+            dataset_name = dataset_name_from_partition(instance["table_partition"])
+            for true_type, difficulty in zip(instance["gt_label"], instance["difficulty"]):
+                if true_type is not None:
+                    count_acc["incorrect"] += 1
+                    update_bucket(dataset_buckets[dataset_name], False)
+                    update_bucket(difficulty_buckets[DIFFICULTY_NAMES[difficulty]], False)
+                    continue
 
         ground_truth = instance["gt_label"]
         column_types = [p.strip() for p in response_text.split("|")]
@@ -87,21 +145,57 @@ if __name__ == '__main__':
                 column_types = column_types[:len(ground_truth)]
 
         # compare predicted with true column types
-        for true_type, pred_type in zip(ground_truth, column_types):
+        dataset_name = dataset_name_from_partition(instance["table_partition"])
+
+        for true_type, pred_type, difficulty in zip(ground_truth, column_types, instance["difficulty"]):
             if true_type is not None:
-                if normalize_answer(pred_type) == normalize_answer(true_type):
+                pred_variants = normalize_answer(pred_type)
+                true_variants = normalize_answer(true_type)
+
+                is_correct = any(p == t for p in pred_variants for t in true_variants)
+                current_f1 = max(f1_score(p, t) for p in pred_variants for t in true_variants)
+
+                if is_correct:
                     count_acc["correct"] += 1
                 else:
                     count_acc["incorrect"] += 1
-                count_f1.append(f1_score(normalize_answer(pred_type), normalize_answer(true_type)))
 
+                count_f1.append(current_f1)
+                update_bucket(dataset_buckets[dataset_name], is_correct, current_f1)
+                update_bucket(difficulty_buckets[DIFFICULTY_NAMES[difficulty]], is_correct, current_f1)
     # aggregate scores
     with open(results_dir / "errors.json", "w", encoding="utf-8") as file:
         json.dump(dict(errors), file)
 
     exact_match = count_acc["correct"] / count_acc.total()
     f1 = sum(count_f1) / len(count_f1) if count_f1 else 0.0
+
     with open(results_dir / "accuracy.json", "w", encoding="utf-8") as file:
         json.dump({"exact_match": exact_match, "f1": f1}, file)
+
+    breakdown = {
+        "overall": {
+            "exact_match": exact_match,
+            "f1": f1,
+            "count": count_acc.total(),
+        },
+        "per_dataset": {
+            name: finalize_bucket(bucket)
+            for name, bucket in dataset_buckets.items()
+        },
+        "per_difficulty": {
+            name: finalize_bucket(bucket)
+            for name, bucket in difficulty_buckets.items()
+        },
+    }
+
+    with open(results_dir / "dataset.json", "w", encoding="utf-8") as file:
+        json.dump(breakdown["per_dataset"], file, indent=2)
+
+    with open(results_dir / "difficulty.json", "w", encoding="utf-8") as file:
+        json.dump(breakdown["per_difficulty"], file, indent=2)
+
     logger.info(f"Exact Match: {exact_match:.4f}")
     logger.info(f"F1 Score: {f1:.4f}")
+    logger.info(f"Per dataset: {json.dumps(breakdown['per_dataset'])}")
+    logger.info(f"Per difficulty: {json.dumps(breakdown['per_difficulty'])}")

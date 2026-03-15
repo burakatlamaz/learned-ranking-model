@@ -99,7 +99,15 @@ if __name__ == '__main__':
                                 json=p.request,
                                 headers={"Content-Type": "application/json"}
                             )
-                            p.response = http_response.json()
+                            try:
+                                p.response = http_response.json()
+                            except requests.exceptions.JSONDecodeError:
+                                p.response = {
+                                    "error": {
+                                        "status_code": http_response.status_code,
+                                        "text": http_response.text,
+                                    }
+                                }
 
                             if http_response.status_code != 200:
                                 logger.warning(f"request failed: {http_response} {http_response.content}")

@@ -20,6 +20,8 @@ if __name__ == '__main__':
     parser.add_argument("exp_name", help="name of the experiment")
     parser.add_argument("-n", "--num_instances", type=int, help="number of instances to sample")
     parser.add_argument("-c", "--cities", nargs="+", default=["chicago", "la", "sf"], help="city datasets to include")
+    parser.add_argument("--min_rows", type=int, default=None,
+                        help="minimum number of rows in table_prompt)")
     args = parser.parse_args()
 
     nameguess_dir = get_data_dir() / "nameguess"
@@ -33,7 +35,6 @@ if __name__ == '__main__':
         table_paths.extend(entries)
         logger.info(f"Loaded {len(entries)} entries from {city}")
 
-    # load tables
     if args.num_instances is not None:
         table_paths = random.Random(5693823).sample(table_paths, k=args.num_instances)
 
