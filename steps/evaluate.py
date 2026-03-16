@@ -109,7 +109,7 @@ if __name__ == '__main__':
                     count_acc["incorrect"] += 1
                     update_bucket(dataset_buckets[dataset_name], False)
                     update_bucket(difficulty_buckets[DIFFICULTY_NAMES[difficulty]], False)
-                    continue
+            continue
 
         ground_truth = instance["gt_label"]
         column_types = [p.strip() for p in response_text.split("|")]

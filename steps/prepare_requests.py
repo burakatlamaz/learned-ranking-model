@@ -2,9 +2,7 @@ import argparse
 import json
 import logging
 
-import pandas as pd
 import tqdm
-
 from steps.helpers import get_instances_dir, get_requests_dir, get_responses_dir
 
 logger = logging.getLogger(__name__)
@@ -81,11 +79,11 @@ if __name__ == '__main__':
             user_content += "\n\n" + pattern_info
 
         if args.pattern_exp is None:
-            system_content = "Expand the column names. Return the answers separated by |."
+            system_content = "Expand the abbreviated column names to their full names. Return the answers separated by |."
         else:
             system_content = (
                 "Expand the abbreviated column names to their full names. "
-                "Candidate options may help, but you may ignore them if they look wrong. "
+                "Candidate options may help, but you may ignore them if they will direct to wrong putput. "
                 "Return only the full names separated by |."
                 if args.no_context else
                 "Expand the abbreviated column names to their full names using the table rows as the main evidence. "

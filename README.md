@@ -10,8 +10,13 @@ with their own ideas.
 approach. Please explain in 2-3 sentences where in the repository we can find the code for the reproducibility study and
 your own approach:**
 
-The reproducibility study is implemented in file/folder ...
-My own approach is implemented in ...
+The reproducibility study is implemented in `steps/preprocess.py`, `steps/prepare_requests.py`,
+`steps/execute_requests.py`, and `steps/evaluate.py`. The final reproducibility experiments are run in
+`reproduce.sh` under the `nameguess_with_context_promptfix` and `nameguess_no_context_promptfix` names.
+
+My own approach is implemented in `steps/prepare_request_pattern.py` and the candidate-aware branch of
+`steps/prepare_requests.py`. The final candidate experiments are run in `reproduce.sh` under the
+`nameguess_with_context_candidates_promptfix` and `nameguess_no_context_candidates_promptfix` names.
 
 ## Setup
 

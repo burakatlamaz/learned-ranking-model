@@ -1,24 +1,13 @@
 import argparse
 import json
 import logging
-import re
 
 import tqdm
 
+from steps.candidate_utils import use_candidate_generation
 from steps.helpers import get_instances_dir, get_requests_dir
 
 logger = logging.getLogger(__name__)
-
-
-def use_candidate_generation(column_name: str) -> bool:
-    parts = [p for p in re.split(r"[_\W]+", column_name.lower()) if p]
-    if not parts:
-        return False
-
-    compact_len = len("".join(parts))
-    short_parts = sum(len(p) <= 2 for p in parts)
-
-    return compact_len <= 4 or short_parts >= max(1, len(parts) - 1)
 
 
 if __name__ == '__main__':
