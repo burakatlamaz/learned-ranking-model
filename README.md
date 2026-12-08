@@ -1,86 +1,87 @@
-# Learned Ranking for LLM-Based Data Engineering
+# Learned Query Optimizer
 
-This repository contains a reproducibility and extension project for an LLM-based data engineering task. The project studies whether candidate-aware prompting can improve the `NameGuess` task: predicting meaningful column names from tabular data.
+A machine learning project for ranking alternative PostgreSQL
+execution plans and selecting efficient query execution strategies.
 
-The original seminar template was extended into a reproducible experiment pipeline with an additional candidate-generation stage. Generated datasets, API responses, cache files, and the source paper PDF are intentionally not included in this public version.
+Instead of predicting absolute query runtimes, the model learns
+relative runtime differences between candidate execution plans.
 
-## What The Project Does
+## Technical Overview
 
-- Downloads and preprocesses benchmark data for the `NameGuess` task.
-- Builds baseline LLM requests with and without table context.
-- Adds a candidate-aware prompting approach that first proposes likely column-name candidates, then uses them in the final prediction prompt.
-- Executes requests through a configurable API proxy.
-- Evaluates predictions with exact match and token-level metrics.
-- Produces analysis plots and summary tables for baseline vs. candidate-aware prompting.
+- Recursive feature extraction from PostgreSQL query plan trees
+- Structural, operator-based and optimizer-estimated features
+- Pairwise learning-to-rank using XGBoost
+- Log-transformed runtime targets
+- Optuna-based hyperparameter optimization
+- Benchmark evaluation against an oracle baseline
 
-## Pipeline
+All input features are available before query execution,
+avoiding leakage from post-execution statistics.
 
-```text
-download.py
-  -> preprocess.py
-  -> prepare_requests.py
-  -> execute_requests.py
-  -> evaluate.py
-  -> analyze_candidates.py / plot.py
-```
+## Architecture
 
-Candidate-aware extension:
+    PostgreSQL Query Plans
+              |
+      Feature Extraction
+              |
+     Pairwise Feature Differences
+              |
+       XGBoost Regressor
+              |
+      Runtime Difference Scores
+              |
+       Best Plan Selection
 
-```text
-preprocess.py
-  -> prepare_request_pattern.py
-  -> execute_requests.py
-  -> prepare_requests.py --pattern_exp ...
-  -> execute_requests.py
-  -> evaluate.py
-```
+## Experimental Results
 
-## Key Files
+| Metric | Result |
+|---|---:|
+| Extracted training plans | 3,612 |
+| Pairwise training samples | 210,000 |
+| Optuna trials | 50 |
+| Best validation MAE | 0.04974 |
+| Selected plans' total runtime | 1,041.05 s |
+| Oracle total runtime | 970 s |
 
-- `steps/preprocess.py`: creates evaluation instances from raw benchmark data.
-- `steps/prepare_requests.py`: builds baseline and candidate-aware LLM request payloads.
-- `steps/prepare_request_pattern.py`: generates candidate-name proposal prompts.
-- `steps/execute_requests.py`: executes prepared requests through an API proxy.
-- `steps/evaluate.py`: evaluates LLM predictions.
-- `steps/analyze_candidates.py`: compares candidate-aware runs against baselines.
-- `steps/plot.py`: creates aggregate plots and result tables.
-- `reproduce.sh`: runs the full experiment sequence.
+The training workload contained only one query group with multiple
+candidate plans, limiting conclusions about generalization.
 
-## Setup
+## Hyperparameter Optimization
 
-```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-export PYTHONPATH="${PYTHONPATH}:./"
-```
+![Optuna optimization history](optuna_history.png)
 
-The request execution script expects API proxy configuration through environment variables:
+## Project Structure
 
-```bash
-export AIDM_PROXY_USER="your_proxy_user"
-export AIDM_PROXY_URL="https://your-proxy.example.com"
-```
+- feature_extraction.py: Query plan featurization
+- train_test_model.py: Model training and local evaluation
+- evaluate_model.py: Benchmark evaluation
+- model/ranking_model_wrapper.py: Pairwise ranking and inference
+- requirements.txt: Python dependencies
 
-If you only want to inspect request generation and evaluation code, no credentials are needed. Running the full `reproduce.sh` requires access to a compatible API proxy and benchmark data source.
+## Setup and Usage
 
-## Run
+    python -m venv venv
+    source venv/bin/activate
+    pip install -r requirements.txt
 
-```bash
-bash reproduce.sh
-```
+After obtaining compatible query plan datasets:
 
-The script runs:
+    mkdir -p datasets
 
-1. Baseline with context.
-2. Baseline without context.
-3. Candidate-aware prompting with context.
-4. Candidate-aware prompting without context.
-5. Candidate analysis and aggregate plotting.
+    python feature_extraction.py --file_path plans/train_plans1.json --output_path datasets/train_features.json
 
-## Privacy And Reproducibility Notes
+    python feature_extraction.py --file_path plans/test_plans.json --output_path datasets/test_features.json
 
-- The public repository excludes generated `data/`, API cache files, local virtual environments, IDE metadata, and paper PDFs.
-- The commit history was sanitized before publication to remove private proxy identifiers and generated artifacts.
-- `steps/execute_requests.py` reads proxy credentials from environment variables rather than hardcoding them.
-- The code is intended to demonstrate the experiment design, request construction, evaluation logic, and candidate-aware prompting extension.
+    python train_test_model.py --train_data datasets/train_features.json --test_data datasets/test_features.json
+
+The original benchmark datasets and serialized model are not
+included in this public repository.
+
+## Technologies
+
+Python, XGBoost, Optuna, NumPy, Pandas, scikit-learn, PostgreSQL
+
+## Academic Context
+
+Developed as part of my Master's studies in Computer Science
+at TU Darmstadt.
